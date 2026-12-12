@@ -10,9 +10,9 @@ LIBRIX is a library inventory management application for **ABC Engineering Colle
 
 | Team member | USN |
 |-------------|-----|
-| Meghna | <USN> |
-| <Name> | <USN> |
-| <Name> | <USN> |
+| Mussavir Mohammed Bharpet | 1MS25CS108 |
+| Lakshya Sharma | 1MS25CS091 |
+| Meghna M Nambiar | 1MS25CS102 |
 
 ---
 
