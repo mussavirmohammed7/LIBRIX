@@ -107,7 +107,8 @@ LIBRIX/
 │   ├── prompts_used.md
 │   ├── master_prompt.md
 │   ├── audit_report.md
-│   └── testing_report.md
+│   ├── testing_report.md
+|   └── screenshots/
 └── library.db                # Created automatically the first time the app runs
 ```
 
@@ -287,15 +288,6 @@ Automated tests (`python -m pytest -v`), 75 passed (middle of the output omitted
 
 ![pytest results](docs/screenshots/09_pytest_results.png)
 
-### Screenshot checklist
-
-- [x] 1. Database Status page
-- [ ] 2. Book added successfully (save a book and add 04_record_added.png)
-- [x] 3. Book Inventory page
-- [x] 4. Dashboard summary (total copies, records, most available book)
-- [x] 5. Category and stock status summary (Analytics)
-- [x] Virtual environment setup and launch
-- [x] `python -m pytest -v` output in PowerShell
 
 ## 15. Future Scope
 
