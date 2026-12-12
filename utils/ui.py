@@ -144,7 +144,16 @@ html, body, [class*="css"], .stApp, .stMarkdown, button, input, textarea, select
 /* Hide Streamlit chrome that makes the app look like a demo */
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] { visibility: hidden; height: 0; }
 header[data-testid="stHeader"] { background: transparent; }
-[data-testid="stToolbar"] { display: none; }
+
+/* Keep sidebar toggle / expand controls accessible when collapsed */
+[data-testid="collapsedControl"],
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarHeader"] button {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  z-index: 999999 !important;
+}
 
 .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
 

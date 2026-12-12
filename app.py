@@ -18,7 +18,7 @@ st.set_page_config(
     page_title="LIBRIX · Smart Library Management System",
     page_icon=str(Path(__file__).parent / "assets" / "logo.png"),
     layout="wide",
-    initial_sidebar_state="auto",
+    initial_sidebar_state="expanded",
 )
 
 ui.apply_theme()
