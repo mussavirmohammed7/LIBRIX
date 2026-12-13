@@ -6,6 +6,16 @@ LIBRIX is a library inventory management application for **ABC Engineering Colle
 
 ---
 
+**Course:** Skill Lab, Department of Computer Science & Engineering, Ramaiah Institute of Technology, Bangalore
+
+| Team member | USN |
+|-------------|-----|
+| Mussavir Mohammed Bharpet | 1MS25CS108 |
+| Lakshya Sharma | 1MS25CS091 |
+| Meghna M Nambiar | 1MS25CS102 |
+
+---
+
 ## 1. Project Overview
 
 LIBRIX lets a librarian add books, browse and search the full inventory, and see live statistics such as total available copies, the most available book and a category-wise inventory summary. Every number shown in the application is calculated with SQL from the local `library.db` database at the moment the page is opened. Nothing is hard-coded or kept only in memory.
@@ -55,7 +65,7 @@ The ABC Engineering College library holds hundreds of books across Programming, 
 
 | Layer | Technology |
 |-------|------------|
-| Language | Python 3.11+ (tested on 3.11 and 3.13) |
+| Language | Python 3.11+ (tested on 3.11, 3.13 and 3.14.7; the full suite also ran on Windows) |
 | Application framework / UI | Streamlit |
 | Database | SQLite via Python's built-in `sqlite3` module |
 | Charts | Plotly |
@@ -98,7 +108,8 @@ LIBRIX/
 │   ├── prompts_used.md
 │   ├── master_prompt.md
 │   ├── audit_report.md
-│   └── testing_report.md
+│   ├── testing_report.md
+|   └── screenshots/
 └── library.db                # Created automatically the first time the app runs
 ```
 
@@ -231,38 +242,54 @@ The project has 100 automated tests:
 
   See [docs/audit_report.md](docs/audit_report.md).
 
+Latest run on Windows (PowerShell, Python 3.14.7): **75 passed in 14.85 s**. The screenshot is in section 14.
+
 See [docs/testing_report.md](docs/testing_report.md) for the full test-case table and results.
 
 ## 14. Screenshots
 
-Take these screenshots after loading the sample data. The college requires the first five.
+The college requires the first five pieces of evidence below. All screenshots were taken on Windows after loading the 17 sample books. The image files are in `docs/screenshots/`.
 
-| # | Required evidence | Where to capture it |
-|---|-------------------|---------------------|
-| 1 | SQLite database successfully created | **Database Status**: the green "SQLite database is ready" banner, connection status, table name and table structure |
-| 2 | Record added successfully | **Add Book**: fill in the form, click *Save book to library*, then capture the green "Book added successfully" banner showing the new Book ID |
-| 3 | View records page | **Book Inventory**: the full table (optionally with a search applied) |
-| 4 | Summary calculation | **Dashboard**: the KPI cards (Total available copies = SUM, Unique book records = COUNT) and the Most Available Book card |
-| 5 | Category/status summary | **Analytics**: the Category summary table and charts, plus the Stock status chart |
+### Required evidence
 
-Optional extra screenshots:
+**1. SQLite database successfully created.** The Database Status page shows `library.db` connected, the `books` table created and its structure.
 
-- [ ] Duplicate warning on Add Book.
-- [ ] An empty-title validation error.
-- [ ] A filtered search.
-- [ ] The CSV file opened in Excel.
-- [ ] `python -m pytest -v` output in PowerShell.
-- [ ] The empty-library dashboard before sample data is loaded.
+![Database Status page](docs/screenshots/02_database_status.png)
 
-Screenshot checklist:
+The `CREATE TABLE` statement that LIBRIX runs at start-up, with all constraints:
 
-- [ ] 1. Database Status page
-- [ ] 2. Book added successfully
-- [ ] 3. Book Inventory page
-- [ ] 4. Dashboard summary (total copies, records, most available book)
-- [ ] 5. Category and stock status summary (Analytics)
+![Schema definition](docs/screenshots/03_schema_definition.png)
 
-<!-- Add your screenshots here, for example: ![Dashboard](docs/screenshots/dashboard.png) -->
+**2. Record added successfully.** The Add Book form is saved directly to `library.db`, and the green success banner confirms the new Book ID.
+
+![Add Book form](docs/screenshots/04_add_book_form.png)
+
+![Record added successfully](docs/screenshots/04_record_added.png)
+
+**3. View records page.** Book Inventory lists every record from SQLite, with title and author search, category and stock filters, sorting, CSV export and stock-status labels.
+
+![Book Inventory page](docs/screenshots/05_book_inventory.png)
+
+**4. Summary calculation.** The Dashboard shows total available copies (`SUM`) of 178, unique book records (`COUNT`) of 17, and the most available book.
+
+![Dashboard summary](docs/screenshots/06_dashboard_summary.png)
+
+**5. Category / status summary.** The Analytics page groups the inventory by category with `GROUP BY`, showing records, total copies and share of copies, followed by the charts.
+
+![Category summary table](docs/screenshots/07_category_summary_table.png)
+
+![Analytics charts](docs/screenshots/08_analytics_charts.png)
+
+### Setup and testing
+
+Virtual environment, dependency installation and launch in PowerShell:
+
+![Setup and launch](docs/screenshots/01_setup_and_launch.png)
+
+Automated tests (`python -m pytest -v`), 75 passed (middle of the output omitted):
+
+![pytest results](docs/screenshots/09_pytest_results.png)
+
 
 ## 15. Future Scope
 
