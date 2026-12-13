@@ -286,7 +286,7 @@ Virtual environment, dependency installation and launch in PowerShell:
 
 ![Setup and launch](docs/screenshots/01_setup_and_launch.png)
 
-Automated tests (`python -m pytest -v`), 75 passed (middle of the output omitted):
+Automated tests (`python -m pytest -v`), 100 passed (middle of the output omitted):
 
 ![pytest results](docs/screenshots/09_pytest_results.png)
 
