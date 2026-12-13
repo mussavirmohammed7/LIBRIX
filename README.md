@@ -48,6 +48,7 @@ The ABC Engineering College library holds hundreds of books across Programming, 
   - **In Stock**: more than 5 copies.
 - **CSV export**: download the full inventory or the filtered results. Files are UTF-8 with a byte-order mark, so they open correctly in Excel.
 - **Duplicate protection**: a book with the same title, author and category (ignoring case and extra spaces) is blocked. A checkbox allows deliberately adding another edition as a separate record.
+- **Remove Book**: on the Book Inventory page, pick a book from an "ID · Title · Author" list, check its details and tick a confirmation box before the Remove button is enabled. The record is deleted with a parameterized `DELETE FROM books WHERE book_id = ?`, and every total, chart and the sidebar update immediately. Removed IDs are never reused.
 - **Database Status page**: shows the database name, connection status, table name, record count, table structure and the `CREATE TABLE` statement. It also has a safe sample-data loader.
 
 ## 5. Technology Stack
@@ -89,8 +90,8 @@ LIBRIX/
 │   └── logo.png              # Browser tab icon
 ├── tests/
 │   ├── conftest.py
-│   ├── test_database.py      # 32 database / helper tests
-│   ├── test_app_pages.py     # 12 page smoke tests and form tests
+│   ├── test_database.py      # 51 database / helper tests
+│   ├── test_app_pages.py     # 20 page smoke tests, form tests and Remove Book tests
 │   └── test_audit.py         # 29 functional-audit tests
 ├── docs/
 │   ├── project_report.md
@@ -206,15 +207,16 @@ The tests use temporary database files, so your real `library.db` is never touch
 python -m pytest -v
 ```
 
-The project has 75 automated tests:
+The project has 100 automated tests:
 
-- **`tests/test_database.py` (32 tests)** covers:
+- **`tests/test_database.py` (51 tests)** covers:
   - creating the database and the table, including the schema;
   - inserting, retrieving and persisting records;
   - total copies, the most available book (including ties) and category aggregation;
   - the empty database, negative copies, zero copies and input validation;
-  - duplicates, search, SQL-injection safety, CSV export, sample data and database status.
-- **`tests/test_app_pages.py` (14 tests)** opens all five pages headlessly with an empty database and with sample data. It also submits the Add Book form, both with valid input and with an empty title, and checks that the dashboard figures match direct SQLite queries.
+  - duplicates, search, SQL-injection safety, CSV export, sample data and database status;
+  - Remove Book: deleting exactly one record, persistence, missing IDs, same-title records, recalculated totals, most available book and category summary, removing the last book, zero-copy books, eight invalid IDs (including `"1 OR 1=1"`) and IDs never being reused.
+- **`tests/test_app_pages.py` (20 tests)** opens all five pages headlessly with an empty database and with sample data. It also submits the Add Book form, both with valid input and with an empty title, and checks that the dashboard figures match direct SQLite queries. Six Remove Book tests check that the button stays disabled until confirmed, that a confirmed removal deletes the record and shows the success notice, a stale selection, removing the last book, the empty database and the dashboard after a removal.
 - **`tests/test_audit.py` (29 tests)** is the functional audit. It checks:
   - persistence across a real process restart;
   - SUM against COUNT, compared with values read straight from the database;
@@ -265,7 +267,7 @@ Screenshot checklist:
 ## 15. Future Scope
 
 - Book issue and return tracking with student records (would need additional tables).
-- Edit and delete operations with an audit trail.
+- Editing records, with an audit trail.
 - Librarian login and role-based access.
 - ISBN lookup to fill in book details automatically.
 - Barcode or QR-code scanning at the issue desk.

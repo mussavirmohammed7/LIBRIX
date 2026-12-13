@@ -543,6 +543,95 @@ Do not unnecessarily rewrite working code. Fix only genuine issues.
 
 ---
 
+## Prompt 9: Remove Book Feature (Improvement Prompt)
+
+| | |
+|---|---|
+| **Type** | Separate improvement prompt (sent after Prompt 8) |
+| **Goal** | Add a safe Remove Book feature without changing the schema or any existing behaviour |
+
+**Exact prompt text:**
+
+```text
+IMPROVEMENT PROMPT: Add a "Remove Book" feature to LIBRIX
+
+CONTEXT
+LIBRIX is our Streamlit + SQLite Library Management System. The code is in app.py, database.py, app_pages/, utils/ and tests/. Read the existing code and tests first and follow their patterns. Do not rewrite anything that already works.
+
+TASK
+Add a Remove Book feature so a librarian can delete a book record that was entered by mistake or is no longer held.
+
+HARD CONSTRAINTS
+- Do not change the books table schema, column names, types or constraints.
+- Use parameterized SQL only: DELETE FROM books WHERE book_id = ?. Never build SQL from user input.
+- All data logic goes in database.py, and only database.py runs SQL. Pages call it and contain no SQL.
+- Use the existing connection context manager. Keep the existing theme and UI components in utils/ui.py.
+- Do not add new dependencies or change requirements.txt.
+
+DATABASE LAYER (database.py)
+Add remove_book(book_id), following the style of the existing functions:
+- Validate that book_id is a positive whole number (reject None, text, floats, booleans, 0 and negatives) with a clear error, consistent with how add_book reports validation errors.
+- Run the delete atomically and return whether a row was actually deleted (True/False). A missing ID returns False and changes nothing.
+- Handle database errors with the same friendly-error approach used elsewhere.
+
+USER INTERFACE (Book Inventory page)
+- Add a "Remove a book" section where the librarian picks a book from a selectbox labelled "ID · Title · Author" (read from SQLite).
+- Show the selected book's details and a warning that removal is permanent.
+- Require explicit confirmation (a checkbox) before the Remove button is enabled.
+- On success, show the existing success-notice style with the removed title and ID, then refresh so the table and the sidebar totals update immediately.
+- If the book was already removed (stale selection), show a clear message instead of crashing.
+- Empty database: show the existing empty state with no remove controls and no error.
+- Prevent a double click from deleting twice or raising errors.
+
+PYTEST TEST CASES (required)
+Add tests to tests/test_database.py and tests/test_app_pages.py, in the existing style, using temporary databases. At minimum:
+1. Removing an existing book deletes exactly that record and returns True.
+2. The deletion persists across a new connection.
+3. Removing a non-existent ID returns False and leaves all rows unchanged.
+4. Other records are untouched, and removing one of two same-title records keeps the other.
+5. Total copies (SUM) and unique records (COUNT) are recalculated correctly after removal.
+6. The most available book updates after the current top book is removed; ties are handled.
+7. The category summary updates, and a category disappears when its only book is removed.
+8. Removing the last remaining book leaves a valid empty database, and every statistic and page still works.
+9. A book with 0 copies can be removed.
+10. Invalid IDs are rejected: None, 0, -1, 2.5, "abc", True and an injection-style string such as "1 OR 1=1". After each, the table still has all its rows.
+11. AUTOINCREMENT IDs are not reused: after deleting the highest ID, a new book gets a larger ID.
+12. UI test (Streamlit AppTest): the remove controls render with sample data, the button does nothing without confirmation, confirming and clicking removes the record and shows the success notice, and the empty database shows the empty state without errors.
+13. A dashboard test that the figures match direct SQLite queries after a removal.
+Use parametrization where sensible and clear test names.
+
+REGRESSION SAFETY (mandatory)
+- All 75 existing tests must still pass, unmodified. Do not edit, delete, skip or loosen any existing test or assertion. Only add new tests.
+- If any existing test fails, the new code is wrong. Fix the new code, not the test.
+- Do not change the behaviour of add_book, search, totals, most-available, category summary, CSV export, sample data or duplicate detection.
+- Keep the existing audit rules satisfied: SQL text contains only constants, pages read figures from the database and never from hard-coded values, and each form can be saved only once.
+- Do not run, test or demo against the real library.db. Use temporary databases or a copy, and never leave library.db modified.
+
+WORKFLOW
+1. Run python -m pytest -v first and report the baseline result (it should be 75 passed).
+2. Briefly state your plan.
+3. Implement.
+4. Run python -m pytest -v again and fix every failure. Do not claim tests passed unless you ran them. Report the exact result line and the new total.
+5. Run the app against a temporary copy of the database and manually check the remove flow, plus Dashboard, Add Book, Inventory, Analytics, Database Status and CSV export.
+6. Update docs: README.md (features, test counts and the list of tests), docs/testing_report.md (the new test cases with real results), and remove "delete operations" from the future scope.
+7. Add this exact prompt, verbatim, to docs/prompts_used.md as the next improvement prompt, without altering any earlier entries.
+8. Finish with a short summary of the files changed and the test results.
+```
+
+**What the AI did:**
+
+- Ran the baseline: `75 passed`.
+- Added `validate_book_id()` and `remove_book()` to `database.py`. The delete is `DELETE FROM books WHERE book_id = ?` inside a `BEGIN IMMEDIATE` transaction, through the existing `get_connection()` context manager.
+- Added a "Remove a book" section to `app_pages/3_Book_Inventory.py`: an "ID · Title · Author" selectbox, the book's details, a permanent-removal warning, a confirmation checkbox, and a Remove button that stays disabled until the box is ticked. The removal runs in a button callback that is bound to the book shown on screen, so a stale selection shows a clear message, and each remove section can delete only once, so a double click cannot remove two books.
+- Added a trash icon to `utils/ui.py`. No other UI component was changed.
+- Added 25 tests (TC44–TC61): 19 in `tests/test_database.py` and 6 in `tests/test_app_pages.py`. No existing test was changed.
+- Final result: `100 passed` on Python 3.13 and Python 3.11.
+- Checked the flow in a real browser against a temporary copy of the database (MT15 in the testing report). The real `library.db` was never opened.
+
+**Changes made after testing:** the first browser check showed that the success notice appeared at the top of the page while the librarian was looking at the remove section at the bottom. The notice was moved into the remove section, and kept at the top only when the last book has been removed.
+
+---
+
 ## 9. Prompt Timeline
 
 | Order | Prompt | Type |
@@ -553,6 +642,7 @@ Do not unnecessarily rewrite working code. Fix only genuine issues.
 | 4 | Strict functional audit (database engineer / QA auditor) | Improvement prompt |
 | 5 | Dashboard first impression (product designer) | Improvement prompt |
 | 6 | Strict college evaluator, 100-mark rubric | Improvement prompt (final quality assurance) |
+| 7 | Add a Remove Book feature | Improvement prompt (new feature) |
 
 ## 10. Additional Prompts (add any you use later)
 

@@ -33,7 +33,7 @@ LIBRIX stores every book record persistently in a local database file (`library.
 - identifying the most available book;
 - summarising inventory by category.
 
-Beyond these, the system provides a dashboard, an analytics module, stock-level indicators and CSV export. All statistics are computed with SQL aggregate queries (`SUM`, `COUNT`, `GROUP BY`, `ORDER BY … LIMIT`) at the time of viewing, so the figures are always consistent with the stored data. The system follows modular design, uses parameterized queries to prevent SQL injection and is verified by 75 automated tests. The result is a lightweight, single-computer application that a librarian can install and run on Windows within minutes.
+Beyond these, the system provides a dashboard, an analytics module, stock-level indicators and CSV export. All statistics are computed with SQL aggregate queries (`SUM`, `COUNT`, `GROUP BY`, `ORDER BY … LIMIT`) at the time of viewing, so the figures are always consistent with the stored data. The system follows modular design, uses parameterized queries to prevent SQL injection and is verified by 100 automated tests. The result is a lightweight, single-computer application that a librarian can install and run on Windows within minutes.
 
 **Keywords:** Library Management, Inventory, Python, Streamlit, SQLite, SQL Aggregation, Data Visualization
 
@@ -332,6 +332,7 @@ Each category keeps the same colour in every chart.
   - Low Stock (1–5 copies, an application-defined threshold);
   - In Stock (more than 5 copies).
 - **CSV export:** the full inventory and the filtered results. The files are UTF-8 with a byte-order mark for Excel. The filtered-results button is disabled when there are no results.
+- **Remove Book:** on the Book Inventory page the librarian picks a book from an "ID · Title · Author" list, sees its details and a warning that removal is permanent, and must tick a confirmation box before the Remove button is enabled. `database.remove_book()` checks that the ID is a positive whole number and runs `DELETE FROM books WHERE book_id = ?` in its own transaction. It returns `False` if the book was already removed, and the page then shows a clear message instead of an error. Each remove section can delete only once, so a double click cannot remove two books. Because `book_id` uses `AUTOINCREMENT`, a removed ID is never given to a new book.
 - **Database Status:**
   - database name, connection status, table name and status;
   - record count, total copies, file size and SQLite version;
@@ -419,13 +420,14 @@ These refinements came from two passes of the UI/UX design audit (see `docs/prom
 
 Testing was carried out at four levels. Full details are in `docs/testing_report.md`, and the functional audit is in `docs/audit_report.md`.
 
-1. **Unit and integration tests of the data layer** (`tests/test_database.py`, 32 test cases). They cover:
+1. **Unit and integration tests of the data layer** (`tests/test_database.py`, 51 test cases). They cover:
    - creating the database and the table, including the schema;
    - inserting, retrieving and persisting records;
    - SUM versus COUNT, the most available book (including ties) and category aggregation;
    - the empty database, negative copies (at both the validation and the constraint level), zero copies and eight invalid inputs;
-   - duplicates, case-insensitive search, wildcard and SQL-injection safety, CSV export, sample data and the database status report.
-2. **Application tests** (`tests/test_app_pages.py`, 12 test cases). Using Streamlit's `AppTest`, they run each of the five pages against an empty database and against sample data. They also submit the Add Book form with valid input and with an empty title.
+   - duplicates, case-insensitive search, wildcard and SQL-injection safety, CSV export, sample data and the database status report;
+   - Remove Book, including invalid and injection-style IDs, recalculated statistics and IDs that are never reused.
+2. **Application tests** (`tests/test_app_pages.py`, 20 test cases). Using Streamlit's `AppTest`, they run each of the five pages against an empty database and against sample data. They also submit the Add Book form with valid input and with an empty title, compare the dashboard with direct SQLite queries, and run the Remove Book flow (confirmation, success, stale selection, last book and empty database).
 3. **Functional audit** (`tests/test_audit.py`, 29 test cases), written for the strict audit prompt. Ten of these failed on the first run. That revealed nine real weaknesses, which were then fixed, and one test that was too strict, which was corrected. See `docs/audit_report.md`.
 4. **Manual browser testing** of the running app. It checked:
    - the start-up and creation of `library.db`;
@@ -445,7 +447,7 @@ Every test uses a temporary database, so `library.db` is never affected.
 
 ### 16.1 Test Results
 
-- **Automated tests:** all 75 passed on Python 3.11 and Python 3.13 (run during development in a Linux environment).
+- **Automated tests:** all 100 passed on Python 3.11 and Python 3.13 (run during development in a Linux environment).
 - **Manual browser tests:** all 14 passed, including re-checks after the second design pass and the functional-audit restart test. One of them (opening a page by direct URL) initially failed and passed after the pages folder was renamed, as recorded in the testing report.
 
 *Re-run `python -m pytest -v` on your Windows computer and attach the output as evidence.*
@@ -469,6 +471,7 @@ Every test uses a temporary database, so `library.db` is never affected.
 | Analytics insights and zero-total safety | `app_pages/4_Analytics.py`, `utils/helpers.py` | TC10b, TC25 | Met |
 | Stock indicators (calculated, not stored) | `utils/helpers.stock_status()` | TC10a, TC24 | Met |
 | CSV export of real records | `utils/helpers.books_to_csv_bytes()`, Inventory | TC26, MT08 | Met |
+| Remove Book with confirmation (improvement prompt) | `database.remove_book()`, `app_pages/3_Book_Inventory.py` | TC44–TC61, MT15 | Met |
 | Database Status page | `app_pages/5_Database_Status.py` | TC28, TC34/39 | Met |
 | Persistence after restart | SQLite file storage | TC11, TC12, MT07 | Met |
 | Sample data, safe to repeat | `seed_data.py`, Database Status button | TC27, MT06 | Met |
@@ -499,7 +502,7 @@ Through this project, the following skills were developed:
 ## 18. Future Enhancements
 
 - Issue and return of books, with student and due-date tracking (would require additional tables).
-- Editing and deleting records, with an audit history.
+- Editing records, with an audit history.
 - Librarian login and role-based permissions.
 - ISBN lookup and barcode or QR scanning.
 - A configurable low-stock threshold with notifications.
@@ -535,5 +538,6 @@ LIBRIX was built with an AI coding assistant directed by prompts. The exact text
 | 5 | Dashboard first impression | Separate message | The redesigned dashboard, with every figure taken from SQLite |
 | 6 | Strict functional audit | Separate message | 29 audit tests; 10 failed at first and led to real fixes (see `docs/audit_report.md`) |
 | 7 | Strict college evaluator (100-mark rubric) | Separate message | A fresh-install check of the delivered zip and corrections to outdated SQL in the documentation |
+| 8 | Add a Remove Book feature | Separate message | `database.remove_book()`, a confirmed remove section on Book Inventory, and 25 new tests (100 in total) |
 
 Prompts 1 to 3 were sections of one master prompt rather than three separate messages. This is stated openly in `docs/prompts_used.md`, which quotes the exact text of each section.

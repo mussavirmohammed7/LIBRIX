@@ -277,3 +277,130 @@ def test_unopenable_database_raises_friendly_error(tmp_path):
     bad_path = tmp_path / "missing_folder" / "library.db"
     with pytest.raises(db.LibraryDatabaseError):
         db.init_db(bad_path)
+
+
+# ---------------------------------------------------------------------------
+# Remove Book (TC44 - TC55)
+# ---------------------------------------------------------------------------
+
+def _rows(db_path):
+    with sqlite3.connect(db_path) as conn:
+        return conn.execute("SELECT * FROM books ORDER BY book_id").fetchall()
+
+
+# TC44
+def test_remove_book_deletes_exactly_that_record(db_path):
+    a = add(db_path, "Alpha", "X", "Programming", 3)
+    b = add(db_path, "Beta", "Y", "Mathematics", 4)
+    assert db.remove_book(a, db_path=db_path) is True
+    assert [r[0] for r in _rows(db_path)] == [b]
+
+
+# TC45
+def test_remove_book_persists_across_connections(db_path):
+    a = add(db_path, "Alpha", "X", "Programming", 3)
+    db.remove_book(a, db_path=db_path)
+    with sqlite3.connect(db_path) as conn:  # a brand-new connection
+        assert conn.execute("SELECT COUNT(*) FROM books WHERE book_id = ?", (a,)).fetchone()[0] == 0
+
+
+# TC46
+def test_remove_missing_id_returns_false_and_changes_nothing(db_path):
+    add(db_path, "Alpha", "X", "Programming", 3)
+    add(db_path, "Beta", "Y", "Mathematics", 4)
+    before = _rows(db_path)
+    assert db.remove_book(999, db_path=db_path) is False
+    assert _rows(db_path) == before
+
+
+# TC47
+def test_remove_keeps_other_records_and_same_title_twin(db_path):
+    first = add(db_path, "Clean Code", "Robert C. Martin", "Programming", 2)
+    second = add(db_path, "Clean Code", "Robert C. Martin", "Programming", 5, allow_duplicate=True)
+    other = add(db_path, "Calculus", "Stewart", "Mathematics", 7)
+    before = {r[0]: r for r in _rows(db_path)}
+    assert db.remove_book(first, db_path=db_path)
+    after = {r[0]: r for r in _rows(db_path)}
+    assert set(after) == {second, other}
+    assert after[second] == before[second] and after[other] == before[other]
+
+
+# TC48
+def test_totals_recalculated_after_remove(db_path):
+    add(db_path, "Book A", "A", "Programming", 10)
+    b = add(db_path, "Book B", "B", "Mathematics", 20)
+    add(db_path, "Book C", "C", "Management", 15)
+    db.remove_book(b, db_path=db_path)
+    assert db.get_total_copies(db_path) == 25
+    assert db.get_total_records(db_path) == 2
+
+
+# TC49
+def test_most_available_updates_after_top_book_removed(db_path):
+    top = add(db_path, "Top", "A", "Programming", 30)
+    add(db_path, "Tie One", "B", "Mathematics", 12)
+    add(db_path, "Tie Two", "C", "Management", 12)
+    add(db_path, "Small", "D", "Electronics", 1)
+    assert db.get_most_available_book(db_path)["book_title"] == "Top"
+    db.remove_book(top, db_path=db_path)
+    assert db.get_most_available_book(db_path)["book_title"] == "Tie One"
+    assert [b["book_title"] for b in db.get_most_available_books(db_path)] == ["Tie One", "Tie Two"]
+
+
+# TC50
+def test_category_summary_updates_and_category_disappears(db_path):
+    p1 = add(db_path, "P1", "A", "Programming", 4)
+    add(db_path, "P2", "B", "Programming", 6)
+    only_math = add(db_path, "M1", "C", "Mathematics", 9)
+    db.remove_book(p1, db_path=db_path)
+    summary = {r["category"]: r for r in db.get_category_summary(db_path)}
+    assert summary["Programming"]["book_records"] == 1
+    assert summary["Programming"]["total_copies"] == 6
+    db.remove_book(only_math, db_path=db_path)
+    assert "Mathematics" not in {r["category"] for r in db.get_category_summary(db_path)}
+
+
+# TC51
+def test_removing_last_book_leaves_valid_empty_database(db_path):
+    only = add(db_path, "Only", "A", "Programming", 5)
+    assert db.remove_book(only, db_path=db_path)
+    assert db.get_all_books(db_path) == []
+    assert db.get_total_copies(db_path) == 0
+    assert db.get_total_records(db_path) == 0
+    assert db.get_most_available_book(db_path) is None
+    assert db.get_category_summary(db_path) == []
+    status = db.get_database_status(db_path)
+    assert status["connected"] and status["table_exists"] and status["record_count"] == 0
+    assert add(db_path, "Next", "B", "Programming", 1) > 0  # the table still accepts records
+
+
+# TC52
+def test_book_with_zero_copies_can_be_removed(db_path):
+    zero = add(db_path, "Out", "A", "Programming", 0)
+    assert db.remove_book(zero, db_path=db_path) is True
+    assert db.get_total_records(db_path) == 0
+
+
+# TC53
+@pytest.mark.parametrize("bad_id", [None, 0, -1, 2.5, "abc", True, "1 OR 1=1", "1"])
+def test_invalid_book_ids_are_rejected(db_path, bad_id):
+    add(db_path, "Alpha", "X", "Programming", 3)
+    add(db_path, "Beta", "Y", "Mathematics", 4)
+    before = _rows(db_path)
+    with pytest.raises(ValueError, match="Book ID must be a positive whole number"):
+        db.remove_book(bad_id, db_path=db_path)
+    assert _rows(db_path) == before
+
+
+# TC54
+def test_autoincrement_ids_are_not_reused(db_path):
+    add(db_path, "Alpha", "X", "Programming", 3)
+    highest = add(db_path, "Beta", "Y", "Mathematics", 4)
+    db.remove_book(highest, db_path=db_path)
+    assert add(db_path, "Gamma", "Z", "Management", 2) > highest
+
+
+# TC55
+def test_remove_book_reports_database_errors_in_friendly_form(tmp_path):
+    with pytest.raises(db.LibraryDatabaseError):
+        db.remove_book(1, db_path=tmp_path / "missing_folder" / "library.db")

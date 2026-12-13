@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.errors import AppTestError
 
 import database as db
 from seed_data import seed_sample_data
@@ -110,3 +111,127 @@ def test_dashboard_handles_ties_and_zero_copies(temp_db):
     text = _text(at)
     assert "Tied with <b>Tie Two</b>" in text
     assert "0%" in text  # nothing in stock, no division error
+
+
+# ---------------------------------------------------------------------------
+# Remove Book (TC56 - TC61)
+# ---------------------------------------------------------------------------
+
+INVENTORY = "app_pages/3_Book_Inventory.py"
+REMOVE_LABEL = "ID · Title · Author"
+
+
+def _remove_select(at):
+    return next(s for s in at.selectbox if s.label == REMOVE_LABEL)
+
+
+def _remove_button(at):
+    return next(b for b in at.button if b.label == "Remove book")
+
+
+def _choose_book(at, book_id):
+    _remove_select(at).select(book_id)
+    at.run()
+    return at
+
+
+def test_remove_controls_render_and_need_confirmation(temp_db):
+    seed_sample_data(temp_db)
+    at = run_page(INVENTORY)
+    assert not at.exception
+    select = _remove_select(at)
+    assert select.value is None
+    assert len(select.options) == db.get_total_records(temp_db)
+    first = db.get_all_books(temp_db)[0]
+    assert select.options[0] == f"{first['book_id']} · {first['book_title']} · {first['author_name']}"
+
+    _choose_book(at, first["book_id"])
+    assert "Removal is permanent" in _text(at)
+    records = db.get_total_records(temp_db)
+    button = _remove_button(at)
+    assert button.disabled                       # no confirmation yet
+    with pytest.raises(AppTestError):            # a disabled button cannot be clicked
+        button.click()
+    at.run()
+    assert not at.exception
+    assert db.get_total_records(temp_db) == records
+
+
+def test_confirmed_remove_deletes_record_and_shows_success(temp_db):
+    seed_sample_data(temp_db)
+    target = db.get_most_available_book(temp_db)
+    records, copies = db.get_total_records(temp_db), db.get_total_copies(temp_db)
+    at = _choose_book(run_page(INVENTORY), target["book_id"])
+    at.checkbox(key="remove_confirm_0").check()
+    at.run()
+    assert not _remove_button(at).disabled
+    _remove_button(at).click()
+    at.run()
+    assert not at.exception
+    assert db.get_total_records(temp_db) == records - 1
+    assert db.get_total_copies(temp_db) == copies - target["available_copies"]
+    assert target["book_id"] not in {b["book_id"] for b in db.get_all_books(temp_db)}
+    text = _text(at)
+    assert "Book removed" in text and f"Book ID {target['book_id']}" in text
+    # the remove section is fresh again and the sidebar shows the new totals
+    assert _remove_select(at).value is None
+    assert target["book_id"] not in _remove_select(at).options
+    sidebar = " ".join(m.value for m in at.sidebar.markdown)
+    assert f">{records - 1}<" in sidebar
+    # a second click cannot be replayed: the old button no longer exists
+    assert not [b for b in at.button if b.key == "remove_button_0"]
+    assert db.get_total_records(temp_db) == records - 1
+
+
+def test_stale_selection_shows_message_instead_of_crashing(temp_db):
+    db.init_db(temp_db)
+    keep = db.add_book("Keep", "A", "Programming", 3, db_path=temp_db)
+    gone = db.add_book("Gone", "B", "Mathematics", 4, db_path=temp_db)
+    at = _choose_book(run_page(INVENTORY), gone)
+    at.checkbox(key="remove_confirm_0").check()
+    at.run()
+    db.remove_book(gone, db_path=temp_db)       # removed elsewhere in the meantime
+    _remove_button(at).click()
+    at.run()
+    assert not at.exception
+    assert "no longer in the library" in _text(at)
+    assert [b["book_id"] for b in db.get_all_books(temp_db)] == [keep]
+
+
+def test_removing_last_book_shows_empty_state(temp_db):
+    db.init_db(temp_db)
+    only = db.add_book("Only", "A", "Programming", 2, db_path=temp_db)
+    at = _choose_book(run_page(INVENTORY), only)
+    at.checkbox(key="remove_confirm_0").check()
+    at.run()
+    _remove_button(at).click()
+    at.run()
+    assert not at.exception
+    text = _text(at)
+    assert "Book removed" in text and "No books in the library yet" in text
+    assert not [s for s in at.selectbox if s.label == REMOVE_LABEL]   # no remove controls
+    assert db.get_total_records(temp_db) == 0
+
+
+def test_empty_database_has_no_remove_controls(temp_db):
+    at = run_page(INVENTORY)
+    assert not at.exception
+    assert "No books in the library yet" in _text(at)
+    assert not [s for s in at.selectbox if s.label == REMOVE_LABEL]
+    assert not [b for b in at.button if b.label == "Remove book"]
+
+
+def test_dashboard_matches_sqlite_after_remove(temp_db):
+    import sqlite3
+    seed_sample_data(temp_db)
+    db.remove_book(db.get_most_available_book(temp_db)["book_id"], db_path=temp_db)
+    at = run_page(PAGES[0])
+    assert not at.exception
+    text = _text(at)
+    with sqlite3.connect(temp_db) as conn:
+        total, records = conn.execute("SELECT SUM(available_copies), COUNT(*) FROM books").fetchone()
+        top_title = conn.execute("SELECT book_title FROM books "
+                                 "ORDER BY available_copies DESC, book_id ASC LIMIT 1").fetchone()[0]
+    assert f"<b>{total} available copies</b>" in text
+    assert f"<b>{records} titles</b>" in text
+    assert top_title in text

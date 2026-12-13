@@ -230,6 +230,42 @@ def add_book(book_title, author_name, category, available_copies,
 
 
 # ---------------------------------------------------------------------------
+# Remove Book
+# ---------------------------------------------------------------------------
+
+def validate_book_id(book_id):
+    """
+    Check that ``book_id`` is a positive whole number and return it.
+    Raises ValueError with a readable message otherwise.
+
+    Only real Python integers are accepted. Text (including "5" or
+    "1 OR 1=1"), floats, booleans, None, 0 and negative numbers are rejected.
+    """
+    # bool is a subclass of int in Python, so reject it explicitly.
+    if isinstance(book_id, bool) or not isinstance(book_id, int):
+        raise ValueError("Book ID must be a positive whole number.")
+    if book_id <= 0:
+        raise ValueError("Book ID must be a positive whole number.")
+    return book_id
+
+
+def remove_book(book_id, db_path=None):
+    """
+    Permanently delete the book with this ``book_id``.
+
+    Returns True if a record was deleted and False if no book has that ID
+    (for example, it was already removed). Nothing else is changed.
+    The DELETE runs in its own write transaction, so it either happens
+    completely or not at all.
+    """
+    book_id = validate_book_id(book_id)
+    with get_connection(db_path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(f"DELETE FROM {TABLE_NAME} WHERE book_id = ?", (book_id,))
+        return cursor.rowcount == 1
+
+
+# ---------------------------------------------------------------------------
 # Feature 2: View Books (with search, filter and sort)
 # ---------------------------------------------------------------------------
 

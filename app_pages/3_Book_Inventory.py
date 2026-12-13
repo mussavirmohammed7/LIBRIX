@@ -4,13 +4,56 @@ import streamlit as st
 
 import database as db
 from utils import ui
+from html import escape
+
 from utils.helpers import books_to_csv_bytes, format_number, stock_status
 
 ui.page_header("Catalogue", "Book inventory",
                "Every record in library.db. Search and filters run as SQL queries on the database.",
                "table")
 
+# Widget keys of the remove section carry this counter, so a fresh, empty section
+# appears after each removal and an old button click can never be replayed.
+st.session_state.setdefault("remove_form_id", 0)
+# Form instances that have already removed a book (each can remove only once).
+st.session_state.setdefault("removed_form_ids", set())
+
+
+def _remove_selected_book(form_id, book):
+    """Button callback. Runs before the page reruns, so every figure is re-read afterwards."""
+    if form_id in st.session_state["removed_form_ids"]:
+        return  # a repeated click on the same form: the book was already removed
+    if not st.session_state.get(f"remove_confirm_{form_id}"):
+        return  # the confirmation box was not ticked
+    try:
+        removed = db.remove_book(book["book_id"])
+    except (ValueError, db.LibraryDatabaseError) as exc:
+        st.session_state["remove_book_flash"] = ("error", "The book could not be removed", str(exc))
+        return
+    if removed:
+        st.session_state["removed_form_ids"].add(form_id)
+        st.session_state["remove_form_id"] += 1  # fresh, empty remove section
+        st.session_state["remove_book_flash"] = (
+            "success", "Book removed",
+            f"“{book['book_title']}” (Book ID {book['book_id']}) was permanently removed from library.db.",
+        )
+    else:
+        st.session_state["remove_form_id"] += 1
+        st.session_state["remove_book_flash"] = (
+            "warning", "This book is no longer in the library",
+            f"Book ID {book['book_id']} was already removed, so nothing was changed.",
+        )
+
+
+# Result of a removal made on the previous run.
+remove_flash = st.session_state.pop("remove_book_flash", None)
+if remove_flash and remove_flash[0] == "success":
+    st.toast("Book removed from library.db", icon=":material/delete:")
+
 all_books = db.get_all_books()
+
+if remove_flash and not all_books:
+    ui.notice(*remove_flash)  # the last book was removed, so the remove section is not shown
 
 if not all_books:
     ui.empty_state("No books in the library yet",
@@ -67,3 +110,34 @@ else:
     ui.books_table(df_records)
     st.caption("Stock Status is calculated for display only and is not stored in the database. "
                + ui.low_stock_caption())
+
+# ---------------- Remove a book ----------------
+st.write("")
+with st.container(border=True):
+    ui.section_title("Remove a book",
+                     "Delete a record that was entered by mistake or is no longer held.", "trash")
+    if remove_flash:
+        ui.notice(*remove_flash)  # shown here, next to the controls the librarian just used
+    remove_id = st.session_state["remove_form_id"]
+    books_by_id = {b["book_id"]: b for b in all_books}
+    selected_id = st.selectbox(
+        "ID · Title · Author", list(books_by_id), index=None,
+        format_func=lambda i: f"{i} · {books_by_id[i]['book_title']} · {books_by_id[i]['author_name']}",
+        placeholder="Choose the book to remove", key=f"remove_select_{remove_id}",
+    )
+    if selected_id is not None:
+        book = books_by_id[selected_id]
+        ui.kv_grid([
+            ("Book ID", str(book["book_id"])),
+            ("Title", escape(book["book_title"])),
+            ("Author", escape(book["author_name"])),
+            ("Category", ui.category_badge(book["category"])),
+        ])
+        ui.notice("warning", "Removal is permanent",
+                  f"{format_number(book['available_copies'])} available copies will be removed "
+                  "from every total. This cannot be undone.")
+        confirmed = st.checkbox("I understand that this book will be permanently removed",
+                                key=f"remove_confirm_{remove_id}")
+        st.button("Remove book", icon=":material/delete:", type="primary",
+                  disabled=not confirmed, key=f"remove_button_{remove_id}",
+                  on_click=_remove_selected_book, args=(remove_id, book))

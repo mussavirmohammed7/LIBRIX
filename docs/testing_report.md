@@ -34,13 +34,13 @@ python -m pytest -v
 ## 4. Automated Test Summary
 
 ```
-75 passed  (on both Python 3.13 and Python 3.11)
+100 passed  (on both Python 3.13 and Python 3.11)
 ```
 
-The suite is split into two files:
+The suite is split into three files:
 
-- **`tests/test_database.py`** has 32 test cases: 25 test functions, one of which is parameterized 8 ways.
-- **`tests/test_app_pages.py`** has 14 test cases (TC30–TC43).
+- **`tests/test_database.py`** has 51 test cases: 37 test functions, two of which are parameterized 8 ways (TC01–TC29 and the Remove Book tests TC44–TC55).
+- **`tests/test_app_pages.py`** has 20 test cases (TC30–TC43 and the Remove Book tests TC56–TC61).
 - **`tests/test_audit.py`** has 29 functional-audit test cases (AUD-01 to AUD-11). On the first run, 19 passed and 10 failed. After the fixes listed in section 9, all 29 pass. The full audit table is in [audit_report.md](audit_report.md).
 
 ## 5. Mandatory Test Cases (Part 9 requirements)
@@ -100,6 +100,31 @@ The eight invalid inputs for TC13–TC20 are:
 | TC43 | Dashboard ties and zero copies | Two books, both with 0 copies | Tie listed ("Tied with Tie Two"), 0% in stock, and no division error | Matched | Pass |
 | TC41 | Add Book form rejects an empty title | Author and category only, then Save | No record stored, and the message "Book title cannot be empty" is shown | 0 records, message displayed | Pass |
 
+## 7a. Remove Book Test Cases (improvement prompt)
+
+These tests were added for the Remove Book feature. All of them use temporary databases. They were run on Python 3.13 and Python 3.11, and all passed.
+
+| Test Case ID | Test Description | Input | Expected Output | Actual Output | Status |
+|---|---|---|---|---|---|
+| TC44 | Remove deletes exactly that record | 2 books, remove the first | `True`, and only the second book remains | Matched | Pass |
+| TC45 | Removal persists | Remove a book, then count it through a new `sqlite3` connection | 0 rows with that ID | 0 rows | Pass |
+| TC46 | Missing ID | `remove_book(999)` with 2 books | `False`, and every row unchanged | Matched | Pass |
+| TC47 | Other records and same-title twin untouched | Two "Clean Code" records (second saved as a separate edition) and one other book, remove the first | The twin and the other book remain, unchanged | Matched | Pass |
+| TC48 | Totals recalculated | 10 + 20 + 15 copies, remove the 20 | SUM 25, COUNT 2 | 25 and 2 | Pass |
+| TC49 | Most available book after removing the top book, with a tie | 30, 12, 12, 1 copies, remove the 30 | Top book is "Tie One", and both tied books are listed | Matched | Pass |
+| TC50 | Category summary updates; a category disappears | Programming 4 + 6, Mathematics 9; remove one Programming book, then the only Mathematics book | Programming 1 record, 6 copies; Mathematics no longer listed | Matched | Pass |
+| TC51 | Removing the last book | 1 book, remove it | Empty list, SUM 0, COUNT 0, no most available book, empty summary, database status still connected, and a new book can be added | Matched | Pass |
+| TC52 | A book with 0 copies can be removed | 1 book with 0 copies | `True`, 0 records | Matched | Pass |
+| TC53 (8 cases) | Invalid IDs rejected | `None`, `0`, `-1`, `2.5`, `"abc"`, `True`, `"1 OR 1=1"`, `"1"` | `ValueError` "Book ID must be a positive whole number", and all rows unchanged | Matched for all 8 | Pass |
+| TC54 | AUTOINCREMENT IDs are not reused | Remove the highest ID, then add a book | The new ID is larger than the removed one | Matched | Pass |
+| TC55 | Database error is friendly | `remove_book(1)` on a path inside a missing folder | `LibraryDatabaseError`, not a crash | Raised | Pass |
+| TC56 | Remove controls need confirmation (AppTest) | Sample data, select a book, do not tick the box | Selectbox lists every record as "ID · Title · Author"; the warning is shown; the Remove button is disabled and cannot be clicked; no record removed | Matched | Pass |
+| TC57 | Confirmed removal (AppTest) | Select the most available book, tick the box, click Remove | One record and its copies removed, the "Book removed" notice names the title and ID, the section resets, the sidebar shows the new count, and the old button cannot be clicked again | Matched | Pass |
+| TC58 | Stale selection (AppTest) | Select and confirm a book, remove it directly in the database, then click Remove | "This book is no longer in the library" message, no exception, other book kept | Matched | Pass |
+| TC59 | Removing the last book in the app (AppTest) | 1 book, remove it | Success notice and the empty state, with no remove controls | Matched | Pass |
+| TC60 | Empty database (AppTest) | No books, open Book Inventory | Empty state, no remove selectbox or button, no error | Matched | Pass |
+| TC61 | Dashboard after a removal (AppTest) | Sample data, remove the most available book, open the Dashboard | SUM, COUNT and the new most available book equal direct `sqlite3` queries | Matched | Pass |
+
 ## 8. Manual / Browser Test Cases
 
 These checks were carried out on the running application with `streamlit run app.py --server.headless true` and an automated Chromium browser (Playwright) during development. Screenshots were taken and inspected at each step.
@@ -119,6 +144,7 @@ These checks were carried out on the running application with `streamlit run app
 | MT11 | Laptop-width layout (second design pass) | Every page at a 1280 px wide window | One-line KPI labels, unclipped charts and legends, and all six inventory columns visible without scrolling | Matched after the second-pass fixes, and re-checked in the browser | Pass |
 | MT13 | Functional audit in the browser, with a restart | Add 10 + 20 + 15 copies, try the duplicate "  book   a " / "AUTHOR  A", restart Streamlit, open the Dashboard and Analytics | 3 rows in `library.db`, duplicate blocked, and after the restart 3 records and **45** copies, most available Book B, categories 3 / 6 | Matched exactly | Pass |
 | MT14 | Redesigned dashboard first impression | Open the Dashboard at 1280 px and 400 px with sample data, then with an empty library | At 1280 px, the header, stock health, statistics cards, most available book and chart are visible on the first screen. The mobile layout stacks cleanly, and the empty library shows its welcome message. | Matched | Pass |
+| MT15 | Remove Book in the browser (temporary copy of the database, not `library.db`) | Sample data (17 books, 178 copies). Select "10 · Higher Engineering Mathematics · B. S. Grewal", check the button state, tick the confirmation, then double-click Remove. Then visit every page and download the CSV. | Button disabled until confirmed. One record removed, even with a double click. Success notice and toast. Sidebar, Dashboard, Analytics and Database Status show the new figures. CSV no longer contains the book. | Button disabled, then enabled. 16 records and 153 copies (178 − 25) everywhere; the dashboard's most available book became Hands-On Machine Learning (22). CSV had 16 data rows without the removed book. No exceptions on any page. | Pass |
 | MT12 | Flows re-tested after the second design pass | Empty states, empty-title error, successful add, duplicate warning | Same behaviour as MT02–MT05, plus a toast on a successful save | Matched. The database contained exactly 1 row afterwards. | Pass |
 
 ## 9. Defects Found and Fixed During Testing
@@ -138,8 +164,9 @@ These checks were carried out on the running application with `streamlit run app
 
 ## 10. Conclusion
 
-All 75 automated tests pass on Python 3.11 and Python 3.13. The functional audit's first run found 9 real weaknesses (defects 5–10 above), and all of them were fixed and re-tested. All 14 manual browser checks passed (one of them after the fix in defect 1). Together they cover:
+All 100 automated tests pass on Python 3.11 and Python 3.13 (75 original tests, unchanged, plus 25 Remove Book tests). The functional audit's first run found 9 real weaknesses (defects 5–10 above), and all of them were fixed and re-tested. All 15 manual browser checks passed (one of them after the fix in defect 1). Together they cover:
 
 - the five mandatory features;
 - the empty database, invalid input, negative and zero copies, and duplicates;
-- persistence and CSV export.
+- persistence and CSV export;
+- removing books, including confirmation, stale selections, invalid IDs and recalculated statistics.
